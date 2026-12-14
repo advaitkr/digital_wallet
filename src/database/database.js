@@ -1,3 +1,4 @@
+
 import { DatabaseSync } from "node:sqlite";
 
 export function createDatabase(filename = "wallet.db") {
@@ -11,7 +12,9 @@ export function createDatabase(filename = "wallet.db") {
     db.exec("PRAGMA busy_timeout = 5000");
 
     db.exec(`
+
         CREATE TABLE IF NOT EXISTS accounts (
+
             id TEXT PRIMARY KEY,
 
             balance INTEGER NOT NULL DEFAULT 0
@@ -22,9 +25,12 @@ export function createDatabase(filename = "wallet.db") {
 
             created_at TEXT NOT NULL
                 DEFAULT CURRENT_TIMESTAMP
+
         ) STRICT;
 
+
         CREATE TABLE IF NOT EXISTS transactions (
+
             id TEXT PRIMARY KEY,
 
             type TEXT NOT NULL
@@ -44,7 +50,23 @@ export function createDatabase(filename = "wallet.db") {
 
             created_at TEXT NOT NULL
                 DEFAULT CURRENT_TIMESTAMP
+
         ) STRICT;
+
+
+        CREATE TABLE IF NOT EXISTS idempotency_keys (
+
+            key TEXT PRIMARY KEY NOT NULL,
+
+            fingerprint TEXT NOT NULL,
+
+            response TEXT NOT NULL,
+
+            created_at TEXT NOT NULL
+                DEFAULT CURRENT_TIMESTAMP
+
+        ) STRICT;
+
     `);
 
     return db;
