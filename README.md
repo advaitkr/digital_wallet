@@ -1,0 +1,690 @@
+# Digital Wallet Service
+
+A lightweight REST API for managing digital wallet accounts, deposits, money transfers and balances.
+
+The application prioritizes financial correctness, atomic transactions, persistent storage, idempotency and maintainable backend architecture.
+
+All monetary amounts are represented as integer paise to avoid floating-point precision errors.
+
+## Features
+
+### Core requirements
+
+- Create wallet accounts with an initial balance of zero.
+- Deposit money into an existing account.
+- Transfer money between accounts.
+- Retrieve account balances.
+- Prevent negative account balances.
+- Reject transfers when funds are insufficient.
+- Maintain transaction history.
+
+### Additional features
+
+- Persistent SQLite storage.
+- Atomic database transactions.
+- Concurrent transfer protection.
+- Idempotent deposits and transfers.
+- Request fingerprinting using SHA-256.
+- Integer overflow protection.
+- Parameterized SQL statements.
+- Centralized exception handling.
+- Request payload size validation.
+- Graceful shutdown implementation.
+- Automated integration and regression tests.
+
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Node.js 22 | JavaScript runtime |
+| Express.js | REST API framework |
+| SQLite | Persistent relational database |
+| node:sqlite | Native SQLite integration |
+| JavaScript ES Modules | Application development |
+| Node.js Test Runner | Automated testing |
+| Supertest | HTTP integration testing |
+| Node.js Crypto | UUID generation and request fingerprinting |
+| Git and GitHub | Version control |
+
+## Architecture
+
+The application follows a layered architecture that separates HTTP handling, business logic and database operations.
+
+```mermaid
+flowchart TD
+    Client[HTTP Client]
+    Middleware[Express Middleware]
+    Router[Wallet Routes]
+    Controller[WalletController]
+    Service[WalletService]
+    WalletRepo[WalletRepository]
+    IdempotencyRepo[IdempotencyRepository]
+    Database[(SQLite Database)]
+    ErrorHandler[Centralized Error Handler]
+
+    Client --> Middleware
+    Middleware --> Router
+    Router --> Controller
+    Controller --> Service
+    Service --> WalletRepo
+    Service --> IdempotencyRepo
+    WalletRepo --> Database
+    IdempotencyRepo --> Database
+    Controller -. Exceptions .-> ErrorHandler
+    Middleware -. Exceptions .-> ErrorHandler
+```
+
+### Layer responsibilities
+
+| Layer | Responsibility |
+|---|---|
+| Routes | HTTP endpoint registration |
+| Controller | Request extraction and response formatting |
+| Service | Business rules and transaction coordination |
+| Repository | Database operations and prepared statements |
+| Database | Persistence, constraints and schema initialization |
+| Error handling | Consistent HTTP error responses |
+
+## Project Structure
+
+```text
+wallet-service-lite/
+├── src/
+│   ├── controllers/
+│   │   └── wallet.controller.js
+│   ├── database/
+│   │   └── database.js
+│   ├── errors/
+│   │   └── app.error.js
+│   ├── repositories/
+│   │   ├── wallet.repository.js
+│   │   └── idempotency.repository.js
+│   ├── routes/
+│   │   └── wallet.routes.js
+│   ├── services/
+│   │   └── wallet.service.js
+│   ├── app.js
+│   └── server.js
+├── tests/
+│   ├── wallet.test.js
+│   ├── idempotency.test.js
+│   └── persistence.test.js
+├── .gitignore
+├── .nvmrc
+├── package.json
+├── package-lock.json
+└── README.md
+```
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js 22.13.0 or later within the supported Node.js 22 release line.
+- npm.
+- Git.
+
+No external database server is required.
+
+### Clone the repository
+
+```bash
+git clone https://github.com/advaitkr/digital_wallet.git
+cd digital_wallet
+```
+
+### Configure Node.js
+
+If using Node Version Manager:
+
+```bash
+nvm install 22
+nvm use 22
+```
+
+### Install dependencies
+
+```bash
+npm ci
+```
+
+### Start the application
+
+```bash
+npm start
+```
+
+The application runs at:
+
+```text
+http://localhost:3000
+```
+
+The SQLite database is initialized automatically.
+
+### Development mode
+
+```bash
+npm run dev
+```
+
+### Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| PORT | 3000 | HTTP server port |
+| DB_FILE | wallet.db | SQLite database file |
+
+Example:
+
+```bash
+PORT=3005 DB_FILE=custom-wallet.db npm start
+```
+
+## REST API Documentation
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /health | Application health check |
+| POST | /accounts | Create a wallet account |
+| POST | /accounts/:id/deposit | Deposit money |
+| GET | /accounts/:id/balance | Retrieve account balance |
+| POST | /transfers | Transfer money |
+
+All monetary amounts are expressed in paise.
+
+For example, 10000 paise represents INR 100.
+
+### 1. Health Check
+
+```bash
+curl http://localhost:3000/health
+```
+
+Response — HTTP 200:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+### 2. Create Account
+
+```bash
+curl -X POST http://localhost:3000/accounts
+```
+
+Response — HTTP 201:
+
+```json
+{
+  "id": "generated-account-uuid",
+  "balance": 0,
+  "created_at": "2026-12-15 10:00:00"
+}
+```
+
+The account identifier and timestamp are generated by the application and database.
+
+### 3. Deposit Money
+
+```bash
+curl -X POST \
+  http://localhost:3000/accounts/ACCOUNT_ID/deposit \
+  -H "Content-Type: application/json" \
+  -d '{"amount":10000}'
+```
+
+Response — HTTP 200:
+
+```json
+{
+  "transactionId": "generated-transaction-uuid",
+  "accountId": "ACCOUNT_ID",
+  "amount": 10000,
+  "balance": 10000
+}
+```
+
+Replace ACCOUNT_ID with an existing account identifier.
+
+### 4. Retrieve Balance
+
+```bash
+curl http://localhost:3000/accounts/ACCOUNT_ID/balance
+```
+
+Response — HTTP 200:
+
+```json
+{
+  "accountId": "ACCOUNT_ID",
+  "balance": 10000
+}
+```
+
+### 5. Transfer Money
+
+```bash
+curl -X POST http://localhost:3000/transfers \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fromAccountId":"ACCOUNT_A",
+    "toAccountId":"ACCOUNT_B",
+    "amount":3000
+  }'
+```
+
+Example response — HTTP 200, assuming Account A initially holds 10000 paise and Account B holds zero:
+
+```json
+{
+  "transactionId": "generated-transaction-uuid",
+  "fromAccountId": "ACCOUNT_A",
+  "toAccountId": "ACCOUNT_B",
+  "amount": 3000,
+  "fromBalance": 7000,
+  "toBalance": 3000
+}
+```
+
+### 6. Insufficient Funds
+
+A transfer exceeding the sender's available balance returns HTTP 409.
+
+```json
+{
+  "error": {
+    "code": "INSUFFICIENT_FUNDS",
+    "message": "Insufficient account balance"
+  }
+}
+```
+
+Neither account balance is modified when the transfer is refused.
+
+## Database Design
+
+The application uses three tables:
+
+```mermaid
+erDiagram
+    ACCOUNTS {
+        TEXT id PK
+        INTEGER balance
+        TEXT created_at
+    }
+
+    TRANSACTIONS {
+        TEXT id PK
+        TEXT type
+        TEXT from_account_id FK
+        TEXT to_account_id FK
+        INTEGER amount
+        TEXT created_at
+    }
+
+    IDEMPOTENCY_KEYS {
+        TEXT key PK
+        TEXT fingerprint
+        TEXT response
+        TEXT created_at
+    }
+
+    ACCOUNTS o|--o{ TRANSACTIONS : sends
+    ACCOUNTS ||--o{ TRANSACTIONS : receives
+```
+
+### Accounts
+
+Stores wallet identifiers and current balances.
+
+Database constraints prevent negative balances and values exceeding JavaScript's maximum safe integer.
+
+### Transactions
+
+Stores successful deposit and transfer records.
+
+Transaction records are written within the same database transaction as the corresponding balance updates.
+
+### Idempotency Keys
+
+Stores request identifiers, request fingerprints and successful operation responses.
+
+This allows repeated requests to return their original responses without executing the financial operation again.
+
+## Transaction Management
+
+Money transfers must be atomic.
+
+A transfer consists of:
+
+1. Validate the sender and receiver.
+2. Start a database transaction.
+3. Verify that both accounts exist.
+4. Debit the sender.
+5. Credit the receiver.
+6. Record the transaction.
+7. Persist the idempotency response when applicable.
+8. Commit the database transaction.
+
+If an operation fails after the transaction starts, the application attempts to roll back all changes.
+
+```mermaid
+flowchart TD
+    A[Validate Request] --> B[BEGIN IMMEDIATE]
+    B --> C[Verify Accounts]
+    C --> D[Conditional Debit]
+    D --> E[Conditional Credit]
+    E --> F[Record Transaction]
+    F --> G[Save Idempotency Response if Provided]
+    G --> H[COMMIT]
+
+    C -. Failure .-> R[ROLLBACK]
+    D -. Failure .-> R
+    E -. Failure .-> R
+    F -. Failure .-> R
+    G -. Failure .-> R
+    H -. Failure .-> R
+```
+
+The diagram represents a new transfer request. A previously completed idempotent request returns its stored response without repeating the balance updates.
+
+## Financial Correctness
+
+### Integer-based money representation
+
+Floating-point arithmetic is avoided by storing amounts in integer paise.
+
+Valid amounts must be positive safe integers.
+
+### Negative balance prevention
+
+The debit operation uses a conditional SQL update:
+
+```sql
+UPDATE accounts
+SET balance = balance - ?
+WHERE id = ?
+  AND balance >= ?;
+```
+
+The operation succeeds only when sufficient funds are available.
+
+### Integer overflow prevention
+
+The credit operation uses:
+
+```sql
+UPDATE accounts
+SET balance = balance + ?
+WHERE id = ?
+  AND balance <= 9007199254740991 - ?;
+```
+
+This prevents balances from exceeding JavaScript's maximum safe integer.
+
+### Money conservation
+
+A successful transfer reduces the sender's balance and increases the receiver's balance by exactly the same amount.
+
+Example:
+
+| Account | Before | After |
+|---|---:|---:|
+| Account A | 10000 | 7000 |
+| Account B | 5000 | 8000 |
+| Total | 15000 | 15000 |
+
+Deposits intentionally increase the total wallet balance. Transfers preserve it.
+
+## Concurrency Handling
+
+The application uses:
+
+- SQLite BEGIN IMMEDIATE transactions.
+- Conditional SQL updates.
+- Write-ahead logging for file-backed databases.
+- A database busy timeout of 5000 milliseconds.
+- Synchronous database transaction callbacks.
+
+SQLite serializes database writers. Conditional balance updates provide an additional safeguard against overspending.
+
+Example:
+
+Two concurrent requests attempt to transfer 7000 paise from an account containing 10000 paise.
+
+Only one transfer can succeed.
+
+The other request is rejected because the remaining balance is insufficient.
+
+This behavior is verified by automated concurrent HTTP request tests.
+
+The tests do not establish distributed or multi-process load capacity.
+
+## Idempotency
+
+Deposits and transfers accept an optional Idempotency-Key HTTP header.
+
+```bash
+curl -X POST \
+  http://localhost:3000/accounts/ACCOUNT_ID/deposit \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: deposit-request-001" \
+  -d '{"amount":10000}'
+```
+
+Submitting the same operation with the same key and request data returns the original successful response without depositing money again.
+
+### Idempotency behavior
+
+| Scenario | Behavior |
+|---|---|
+| New key | Execute operation and store response |
+| Same key and same request | Return stored response |
+| Same key and different request | HTTP 409 conflict |
+| Failed operation | Roll back changes without consuming the key |
+| No key supplied | Execute as an independent operation |
+
+Request fingerprints are generated using SHA-256 over the operation type and relevant request parameters.
+
+The balance updates, transaction history and idempotency record are persisted within the same database transaction.
+
+## Design Patterns
+
+### Repository Pattern
+
+WalletRepository and IdempotencyRepository encapsulate database access.
+
+The service layer does not directly execute SQL statements.
+
+### Dependency Injection
+
+Dependencies are supplied through constructors.
+
+```javascript
+const repository = new WalletRepository(db);
+
+const idempotencyRepository =
+    new IdempotencyRepository(db);
+
+const service = new WalletService(
+    repository,
+    idempotencyRepository
+);
+
+const controller = new WalletController(service);
+```
+
+This separates object construction from business logic and improves maintainability and testability.
+
+### Service Layer Pattern
+
+WalletService coordinates business validation, financial operations and transaction boundaries.
+
+### Centralized Exception Handling
+
+AppError represents expected application failures.
+
+Unexpected exceptions are handled by centralized Express middleware, which returns a generic internal error response.
+
+## Error Handling
+
+| HTTP Status | Error Code |
+|---|---|
+| 400 | INVALID_AMOUNT |
+| 400 | INVALID_ACCOUNT_ID |
+| 400 | INVALID_IDEMPOTENCY_KEY |
+| 400 | INVALID_JSON |
+| 400 | SELF_TRANSFER |
+| 404 | ACCOUNT_NOT_FOUND |
+| 404 | ROUTE_NOT_FOUND |
+| 409 | INSUFFICIENT_FUNDS |
+| 409 | BALANCE_LIMIT_EXCEEDED |
+| 409 | IDEMPOTENCY_CONFLICT |
+| 413 | PAYLOAD_TOO_LARGE |
+| 415 | UNSUPPORTED_MEDIA_TYPE |
+| 500 | INTERNAL_ERROR |
+
+Example:
+
+```json
+{
+  "error": {
+    "code": "INVALID_AMOUNT",
+    "message": "Amount must be a positive integer in paise"
+  }
+}
+```
+
+## Security Considerations
+
+The application implements:
+
+- Parameterized SQL statements.
+- Service-level and repository-level amount validation.
+- Database constraints and foreign key enforcement.
+- Integer overflow protection.
+- A 16 KB JSON request body limit.
+- Malformed JSON handling.
+- Generic client-facing internal error responses.
+- Runtime database file exclusion from current Git tracking.
+
+Authentication, authorization and production-grade network security are outside the scope of this assignment.
+
+## Automated Testing
+
+Run the complete test suite:
+
+```bash
+npm test
+```
+
+Generate the coverage report:
+
+```bash
+npm run test:coverage
+```
+
+### Test results
+
+| Metric | Result |
+|---|---:|
+| Total automated tests | 26 |
+| Passed | 26 |
+| Failed | 0 |
+| Cancelled | 0 |
+| Skipped | 0 |
+
+### Coverage
+
+| Metric | Coverage |
+|---|---:|
+| Line coverage | 96.31% |
+| Branch coverage | 89.89% |
+| Function coverage | 100% |
+
+Coverage figures apply to the application files loaded by the test suite. The standalone server entry point is not included in these measurements.
+
+### Tested scenarios
+
+- Account creation.
+- Deposits and balance retrieval.
+- Successful transfers.
+- Insufficient funds rejection.
+- Receiver balance overflow.
+- Deposit balance overflow.
+- Invalid amount rejection.
+- Missing account rejection.
+- Self-transfer rejection.
+- Concurrent transfer protection.
+- Duplicate deposit and transfer protection.
+- Idempotency key conflicts.
+- Concurrent duplicate requests.
+- Failed operation retries.
+- Idempotency persistence.
+- Database reopen persistence.
+- Transaction history insertion failure.
+- Idempotency insertion failure.
+- Malformed JSON.
+- Oversized request bodies.
+- Unknown endpoints.
+
+Some tests intentionally simulate database failures to verify transaction rollback. Expected error messages may appear in the test output while the tests still pass.
+
+The committed project was also installed and tested successfully from a clean local Git clone.
+
+## Design Decisions and Trade-offs
+
+### Why SQLite?
+
+SQLite provides persistent relational storage and transactional guarantees without requiring an external database server.
+
+This keeps the assignment easy to install, test and review.
+
+### Why synchronous transactions?
+
+The native SQLite integration uses synchronous database operations.
+
+Keeping transaction callbacks synchronous avoids asynchronous interleaving within the application's transaction boundaries.
+
+The trade-off is that database operations can block the Node.js event loop.
+
+### Why not introduce microservices?
+
+The application has a small, well-defined scope.
+
+A layered monolithic architecture provides sufficient separation of concerns without introducing distributed transactions, additional infrastructure or deployment complexity.
+
+## Known Limitations
+
+- Designed as a lightweight demonstration service, not a production financial platform.
+- No authentication or account-level authorization.
+- No distributed deployment or multi-process load testing.
+- SQLite permits only one writer at a time.
+- Synchronous database operations may block the event loop.
+- Transaction callbacks must remain synchronous.
+- Idempotency keys are globally scoped and do not currently expire.
+- Persistence tests verify database reopening rather than abrupt process crashes.
+- The native SQLite API may produce an experimental warning on the Node.js version used.
+
+## What I Would Change Next
+
+If extending this project, I would introduce a double-entry ledger with reconciliation.
+
+Instead of relying primarily on mutable account balances, each financial operation would create corresponding immutable ledger entries.
+
+This would improve financial auditing, transaction traceability and reconciliation while making inconsistencies easier to detect.
+
+For the current assignment, the simpler balance-based model with atomic transaction history provides the required functionality without unnecessary complexity.
+
+## Development Approach
+
+The implementation was developed incrementally, beginning with the core wallet operations and then adding persistence, transaction management, concurrency protection, idempotency and regression testing.
+
+Financial correctness and reproducible installation were prioritized over additional infrastructure.
+
+## Project Scope
+
+This project is intended for a backend engineering assessment and educational demonstration. It should not be used to manage real customer funds without additional security, operational and financial controls.
