@@ -1,4 +1,5 @@
 
+
 import { test } from "node:test";
 
 import assert from "node:assert/strict";
@@ -565,5 +566,129 @@ test("Unknown endpoint returns 404", async (t) => {
     assert.equal(
         response.body.error.code,
         "ROUTE_NOT_FOUND"
+    );
+});
+
+test("Deposit overflow leaves balance unchanged", async (t) => {
+
+    const { db, api } = setup(t);
+
+    const accountA = await createAccount(api);
+
+    const maxBalance = Number.MAX_SAFE_INTEGER;
+
+    await deposit(api, accountA, maxBalance);
+
+    const response = await api
+        .post(`/accounts/${accountA}/deposit`)
+        .send({
+            amount: 1
+        })
+        .expect(409);
+
+    assert.equal(
+        response.body.error.code,
+        "BALANCE_LIMIT_EXCEEDED"
+    );
+
+    assert.equal(
+        await getBalance(api, accountA),
+        maxBalance
+    );
+
+    assert.equal(
+        countTransactions(db),
+        1
+    );
+});
+
+test("Transaction history failure rolls back transfer", async (t) => {
+
+    const { db, api } = setup(t);
+
+    const accountA = await createAccount(api);
+    const accountB = await createAccount(api);
+
+
+    await deposit(api, accountA, 10000);
+    await deposit(api, accountB, 5000);
+
+    db.exec(`
+        CREATE TRIGGER fail_transaction_insert
+        BEFORE INSERT ON transactions
+        WHEN NEW.type = 'TRANSFER'
+        BEGIN
+            SELECT RAISE(
+                ABORT,
+                'Simulated transaction history failure'
+            );
+        END;
+    `);
+
+    const payload = {
+        fromAccountId: accountA,
+        toAccountId: accountB,
+        amount: 3000
+    };
+
+
+    const response = await api
+        .post("/transfers")
+        .send(payload)
+        .timeout({
+            response: 3000,
+            deadline: 5000
+        })
+        .expect(500);
+
+
+    assert.equal(
+        response.body.error.code,
+        "INTERNAL_ERROR"
+    );
+
+    assert.equal(
+        await getBalance(api, accountA),
+        10000
+    );
+
+    assert.equal(
+        await getBalance(api, accountB),
+        5000
+    );
+
+    console.log("[8] Checking transaction count");
+
+    assert.equal(
+        countTransactions(db),
+        2
+    );
+
+    db.exec(`
+        DROP TRIGGER fail_transaction_insert;
+    `);
+
+    await api
+        .post("/transfers")
+        .send(payload)
+        .timeout({
+            response: 3000,
+            deadline: 5000
+        })
+        .expect(200);
+
+    assert.equal(
+        await getBalance(api, accountA),
+        7000
+    );
+
+    assert.equal(
+        await getBalance(api, accountB),
+        8000
+    );
+
+    assert.equal(
+        countTransactions(db),
+        3
     );
 });
