@@ -678,14 +678,12 @@ test("Idempotency insert failure rolls back transfer", async (t) => {
 
     const { db, api } = setup(t);
 
-    console.log("[1] Database initialized");
 
     const accountA = await createAccount(api);
     const accountB = await createAccount(api);
 
     await deposit(api, accountA, 10000);
 
-    console.log("[2] Accounts created and funded");
 
     db.exec(`
         CREATE TRIGGER fail_idempotency_insert
@@ -698,7 +696,6 @@ test("Idempotency insert failure rolls back transfer", async (t) => {
         END;
     `);
 
-    console.log("[3] Failure trigger created");
 
     const payload = {
         fromAccountId: accountA,
@@ -706,7 +703,6 @@ test("Idempotency insert failure rolls back transfer", async (t) => {
         amount: 3000
     };
 
-    console.log("[4] Sending failing transfer");
 
     const response = await api
         .post("/transfers")
@@ -718,7 +714,6 @@ test("Idempotency insert failure rolls back transfer", async (t) => {
         })
         .expect(500);
 
-    console.log("[5] HTTP 500 received");
 
     assert.equal(
         response.body.error.code,
@@ -730,25 +725,21 @@ test("Idempotency insert failure rolls back transfer", async (t) => {
         10000
     );
 
-    console.log("[6] Sender rollback verified");
 
     assert.equal(
         await getBalance(api, accountB),
         0
     );
 
-    console.log("[7] Receiver rollback verified");
 
     assert.equal(countTransactions(db), 1);
     assert.equal(countKeys(db), 0);
 
-    console.log("[8] Database records verified");
 
     db.exec(`
         DROP TRIGGER fail_idempotency_insert;
     `);
 
-    console.log("[9] Failure trigger removed");
 
     await api
         .post("/transfers")
@@ -760,7 +751,6 @@ test("Idempotency insert failure rolls back transfer", async (t) => {
         })
         .expect(200);
 
-    console.log("[10] Retry successful");
 
     assert.equal(
         await getBalance(api, accountA),
@@ -775,5 +765,4 @@ test("Idempotency insert failure rolls back transfer", async (t) => {
     assert.equal(countTransactions(db), 2);
     assert.equal(countKeys(db), 1);
 
-    console.log("[11] All assertions passed");
 });

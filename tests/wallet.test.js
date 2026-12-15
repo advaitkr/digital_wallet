@@ -657,7 +657,6 @@ test("Transaction history failure rolls back transfer", async (t) => {
         5000
     );
 
-    console.log("[8] Checking transaction count");
 
     assert.equal(
         countTransactions(db),
