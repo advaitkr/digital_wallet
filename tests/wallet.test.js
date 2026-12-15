@@ -692,3 +692,38 @@ test("Transaction history failure rolls back transfer", async (t) => {
         3
     );
 });
+
+test("Reject oversized JSON request", async (t) => {
+
+    const { db, api } = setup(t);
+
+    const accountId = await createAccount(api);
+
+    const response = await api
+        .post(`/accounts/${accountId}/deposit`)
+        .send({
+            amount: 1000,
+            padding: "x".repeat(20 * 1024)
+        })
+        .timeout({
+            response: 3000,
+            deadline: 5000
+        })
+        .expect(413);
+
+    assert.equal(
+        response.body.error.code,
+        "PAYLOAD_TOO_LARGE"
+    );
+
+    assert.equal(
+        await getBalance(api, accountId),
+        0
+    );
+
+    assert.equal(
+        countTransactions(db),
+        0
+    );
+
+});
